@@ -3,39 +3,49 @@
 
 install_upx() {
     if ! command -v upx &> /dev/null; then
+      local _sudo_cmd=""
+      if command -v sudo &> /dev/null; then
         if ! sudo -v &> /dev/null; then
-            log error "You do not have permission to install UPX."
-            log warn "If you want binary packing, please install UPX manually."
-            log warn "See: https://upx.github.io/"
-            return 1
+          log error "You do not have permission to install UPX."
+          log warn "If you want binary packing, please install UPX manually."
+          log warn "See: https://upx.github.io/"
+          return 1
         fi
-        if [[ "$(uname)" == "Darwin" ]]; then
-            brew install upx >/dev/null
-        elif command -v apt-get &> /dev/null; then
-            sudo apt-get install -y upx >/dev/null
-        elif command -v yum &> /dev/null; then
-            sudo yum install -y upx >/dev/null
-        elif command -v dnf &> /dev/null; then
-            sudo dnf install -y upx >/dev/null
-        elif command -v pacman &> /dev/null; then
-            sudo pacman -S --noconfirm upx >/dev/null
-        elif command -v zypper &> /dev/null; then
-            sudo zypper install -y upx >/dev/null
-        elif command -v apk &> /dev/null; then
-            sudo apk add upx >/dev/null
-        elif command -v port &> /dev/null; then
-            sudo port install upx >/dev/null
-        elif command -v snap &> /dev/null; then
-            sudo snap install upx >/dev/null
-        elif command -v flatpak &> /dev/null; then
-            sudo flatpak install flathub org.uptane.upx -y >/dev/null
-        else
-            log warn "If you want binary packing, please install UPX manually."
-            log warn "See: https://upx.github.io/"
-            return 1
+        _sudo_cmd="sudo"
+      else
+        if [[ "$(id -u)" -ne 0 ]]; then
+          log error "You do not have permission to install UPX."
+          log warn "If you want binary packing, please install UPX manually."
+          log warn "See: https://upx.github.io/"
+          return 1
         fi
+      fi
+      if [[ "$(uname)" == "Darwin" ]]; then
+        brew install upx >/dev/null
+      elif command -v apt-get &> /dev/null; then
+        $_sudo_cmd apt-get install -y upx >/dev/null
+      elif command -v yum &> /dev/null; then
+        $_sudo_cmd yum install -y upx >/dev/null
+      elif command -v dnf &> /dev/null; then
+        $_sudo_cmd dnf install -y upx >/dev/null
+      elif command -v pacman &> /dev/null; then
+        $_sudo_cmd pacman -S --noconfirm upx >/dev/null
+      elif command -v zypper &> /dev/null; then
+        $_sudo_cmd zypper install -y upx >/dev/null
+      elif command -v apk &> /dev/null; then
+        $_sudo_cmd apk add upx >/dev/null
+      elif command -v port &> /dev/null; then
+        $_sudo_cmd port install upx >/dev/null
+      elif command -v snap &> /dev/null; then
+        $_sudo_cmd snap install upx >/dev/null
+      elif command -v flatpak &> /dev/null; then
+        $_sudo_cmd flatpak install flathub org.uptane.upx -y >/dev/null
+      else
+        log warn "If you want binary packing, please install UPX manually."
+        log warn "See: https://upx.github.io/"
+        return 1
+      fi
     fi
-
     return 0
 }
 detect_shell_rc() {

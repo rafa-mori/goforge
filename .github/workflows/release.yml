@@ -4,9 +4,7 @@ on:
   push:
     tags:
       - "v*.*.*"  # Will only run on tag push: git push origin vX.Y.Z
-    branches:
-        - main
-  workflow_dispatch:
+  workflow_dispatch:  # Allows manual trigger from GitHub UI
 
 permissions:
   contents: write

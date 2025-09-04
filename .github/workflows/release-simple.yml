@@ -1,0 +1,85 @@
+name: GoForge Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"  # Only runs on tag push: git push origin vX.Y.Z
+  workflow_dispatch:  # Allows manual trigger from GitHub UI
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    
+    env:
+      NON_INTERACTIVE: true
+      CI: true
+      
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Ensures access to tags
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y upx zip tar curl gzip jq
+          sudo apt-get install -y "$(sudo apt-cache show 'libzmq[1-9]-dev' | grep '^Package: ' | uniq | head -n1 | awk '{print $2}')"
+
+      - name: Install Go
+        run: |
+          export NON_INTERACTIVE=true
+          bash -c "$(curl -sSfL 'https://raw.githubusercontent.com/rafa-mori/gosetup/refs/heads/main/go.sh')" -s --version "$(grep '^go ' go.mod | awk '{print $2}')"
+
+      - name: Verify Go Installation
+        run: go version
+
+      - name: Cache Go modules
+        uses: actions/cache@v3
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Build with Makefile
+        run: |
+          echo "🔨 Building with make build..."
+          make build
+          echo "✅ Build completed!"
+
+      - name: List build artifacts
+        run: |
+          echo "📦 Build artifacts:"
+          find . -name "*.tar.gz" -o -name "*.zip" -o -name "*$(jq -r '.bin // .application' info/manifest.json)*" 2>/dev/null || echo "Artifacts not found in expected locations"
+          echo "📁 Contents of bin/ directory:"
+          ls -la bin/ 2>/dev/null || echo "No bin/ directory found"
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          files: |
+            bin/*
+            *.tar.gz
+            *.zip
+            *.sha256
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clean up
+        if: always()
+        run: |
+          echo "🧹 Cleaning up..."
+          make clean 2>/dev/null || echo "Clean completed or not available"

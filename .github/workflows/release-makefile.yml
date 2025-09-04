@@ -1,0 +1,109 @@
+name: GoForge Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"  # Will only run on tag push: git push origin vX.Y.Z
+    branches:
+        - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    
+    env:
+      NON_INTERACTIVE: true
+      CI: true
+      
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Ensures access to tags
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y upx zip tar curl gzip jq
+          sudo apt-get install -y "$(sudo apt-cache show 'libzmq[1-9]-dev' | grep '^Package: ' | uniq | head -n1 | awk '{print $2}')"
+
+      - name: Install Go
+        run: |
+          export NON_INTERACTIVE=true
+          bash -c "$(curl -sSfL 'https://raw.githubusercontent.com/rafa-mori/gosetup/refs/heads/main/go.sh')" -s --version "$(grep '^go ' go.mod | awk '{print $2}')"
+
+      - name: Verify Go Installation
+        run: go version
+
+      - name: Cache Go modules
+        uses: actions/cache@v3
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Set version from tag
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            VERSION="${{ github.ref_name }}"
+          else
+            VERSION="dev-$(git rev-parse --short HEAD)"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Version: $VERSION"
+
+      - name: Update manifest version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          # Update version in manifest.json
+          jq --arg version "${VERSION#v}" '.version = $version' info/manifest.json > info/manifest.json.tmp
+          mv info/manifest.json.tmp info/manifest.json
+          echo "Updated manifest.json with version: ${VERSION#v}"
+
+      - name: Build using Makefile
+        run: |
+          echo "🔨 Building with Makefile..."
+          make build
+          echo "✅ Build completed!"
+
+      - name: List build artifacts
+        run: |
+          echo "📦 Build artifacts in bin/:"
+          ls -la bin/ || echo "No bin/ directory found"
+          
+          echo "📦 All files in root:"
+          find . -name "*$(jq -r '.bin // .application' info/manifest.json)*" -type f | head -20
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/')
+        id: create_release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Release ${{ steps.version.outputs.version }}
+          draft: false
+          prerelease: false
+          files: |
+            bin/*
+            *.tar.gz
+            *.zip
+            *.sha256
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cleanup
+        if: always()
+        run: |
+          echo "🧹 Cleaning up..."
+          make clean || echo "Clean target not available or failed"
